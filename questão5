@@ -1,0 +1,31 @@
+clear; clc; close all;
+pkg load io; % Carrega o pacote para leitura de arquivos .xlsx
+
+fprintf('=== QUESTAO 5: SENSOR VIRTUAL LDR (PMC 2-4-1) ===\n');
+raw5 = xlsread('ball_pt.xlsx');
+v1 = raw5(1, :)';
+v2 = raw5(2, :)';
+y5 = raw5(3, :)';
+X5 = [v1, v2];
+
+% Normalização [-1, 1]
+xmin5 = min(X5); xmax5 = max(X5);
+X5_norm = 2 * (X5 - xmin5) ./ (xmax5 - xmin5) - 1;
+
+% Divisão 70% Treino / 30% Teste-Validação
+rand('seed', 42);
+N5 = size(X5_norm, 1);
+idx5 = randperm(N5);
+n_tr5 = round(0.70 * N5);
+X5_tr = X5_norm(idx5(1:n_tr5), :);
+y5_tr = y5(idx5(1:n_tr5));
+X5_te = X5_norm(idx5(n_tr5+1:end), :);
+y5_te = y5(idx5(n_tr5+1:end));
+
+[W1_5, b1_5, W2_5, b2_5] = treinar_lm(X5_tr, y5_tr, 4, 300, 1e-6, 42);
+y5_pred_te = prever_pmc(X5_te, W1_5, b1_5, W2_5, b2_5);
+
+rmse5 = sqrt(mean((y5_te - y5_pred_te).^2));
+mae5  = mean(abs(y5_te - y5_pred_te));
+r2_5  = 1 - sum((y5_te - y5_pred_te).^2) / sum((y5_te - mean(y5_te)).^2);
+fprintf('R2 Teste: %.4f | RMSE Teste: %.4f pol | MAE Teste: %.4f pol\n\n', r2_5, rmse5, mae5);
