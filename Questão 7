@@ -1,0 +1,45 @@
+clear; clc; close all;
+pkg load io;
+
+fprintf('=== QUESTAO 7: PREVISOR CARGA ELETRICA (PMC 3-5-1) ===\n');
+pa = xlsread('carga_eletrica.xlsx');
+pa = pa(~isnan(pa));
+
+treino_pa = pa(1:end-24);
+teste_24h = pa(end-23:end);
+
+% Monta janelas com atrasos [PA(k-1), PA(k-2), PA(k-24)]
+N_tr7 = length(treino_pa) - 24;
+X7 = zeros(N_tr7, 3);
+Y7 = zeros(N_tr7, 1);
+for idx = 1:N_tr7
+    k = idx + 24;
+    X7(idx, :) = [treino_pa(k-1), treino_pa(k-2), treino_pa(k-24)];
+    Y7(idx)    = treino_pa(k);
+end
+
+xmin7 = min(X7); xmax7 = max(X7);
+ymin7 = min(Y7); ymax7 = max(Y7);
+X7_norm = 2 * (X7 - xmin7) ./ (xmax7 - xmin7) - 1;
+Y7_norm = 2 * (Y7 - ymin7) ./ (ymax7 - ymin7) - 1;
+
+[W1_7, b1_7, W2_7, b2_7] = treinar_lm(X7_norm, Y7_norm, 5, 250, 1e-6, 42);
+
+% Previsão recursiva de 1 a 24 passos à frente
+buf = treino_pa;
+prev_24 = zeros(24, 1);
+for h = 1:24
+    k = length(buf) + 1;
+    x_in = [buf(k-1), buf(k-2), buf(k-24)];
+    x_in_norm = 2 * (x_in - xmin7) ./ (xmax7 - xmin7) - 1;
+    y_hat_norm = prever_pmc(x_in_norm, W1_7, b1_7, W2_7, b2_7);
+    y_hat = (y_hat_norm + 1) * (ymax7 - ymin7) / 2 + ymin7;
+    prev_24(h) = y_hat;
+    buf = [buf; y_hat];
+end
+
+mape7 = mean(abs((teste_24h - prev_24) ./ teste_24h)) * 100;
+rmse7 = sqrt(mean((teste_24h - prev_24).^2));
+fprintf('MAPE (24h): %.2f%% | RMSE (24h): %.2f MW\n', mape7, rmse7);
+disp('Horizonte | Medida (MW) | Prevista (MW):');
+disp([(1:24)', teste_24h, prev_24]);
